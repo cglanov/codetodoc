@@ -159,11 +159,11 @@
 <body>
   <div class="container">
     <h1>Code to Individual DOCX</h1>
-    <p class="subtitle">Upload .html, .css, and .js files to download them individually as .docx documents or bundled in a ZIP archive.</p>
+    <p class="subtitle">Upload a .zip archive or individual .html, .css, and .js files to download them as .docx documents or a new ZIP.</p>
 
     <div class="form-row">
       <div class="form-group">
-        <label for="zipName">ZIP Archive Name</label>
+        <label for="zipName">Output ZIP Archive Name</label>
         <input type="text" id="zipName" value="converted-docx-files" />
       </div>
       <div class="form-group">
@@ -181,8 +181,8 @@
 
     <div class="dropzone" id="dropzone">
       <p>Click to select files or drag & drop here</p>
-      <span>Supports .html, .css, .js (and other text/code files)</span>
-      <input type="file" id="fileInput" multiple accept=".html,.htm,.css,.js,.ts,.json,.txt" style="display:none" />
+      <span>Supports .zip archives as well as .html, .css, .js, .ts, .json, and .txt files</span>
+      <input type="file" id="fileInput" multiple accept=".zip,.html,.htm,.css,.js,.ts,.tsx,.jsx,.json,.txt,.md" style="display:none" />
     </div>
 
     <ul class="file-list" id="fileList"></ul>
@@ -196,9 +196,12 @@
 
   <script>
     const uploadedFiles = [];
+    const ALLOWED_EXTENSIONS = /\.(html?|css|js|ts|tsx|jsx|json|txt|md)$/i;
+
     const dropzone = document.getElementById('dropzone');
     const fileInput = document.getElementById('fileInput');
     const fileList = document.getElementById('fileList');
+    const zipNameInput = document.getElementById('zipName');
     const downloadDocxBtn = document.getElementById('downloadDocxBtn');
     const downloadZipBtn = document.getElementById('downloadZipBtn');
     const clearBtn = document.getElementById('clearBtn');
@@ -213,14 +216,54 @@
     });
     fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
 
+    function addOrUpdateFile(name, content) {
+      // Use UTF-8 byte length so extracted ZIP entries show accurate file sizes
+      const size = new Blob([content]).size;
+      const existingIndex = uploadedFiles.findIndex(f => f.name === name);
+      if (existingIndex > -1) {
+        uploadedFiles[existingIndex] = { name, size, content };
+      } else {
+        uploadedFiles.push({ name, size, content });
+      }
+    }
+
+    async function extractZipFile(zipFile) {
+      const zip = await JSZip.loadAsync(zipFile);
+
+      // Update default output ZIP name to match uploaded archive if still untouched
+      if (zipNameInput.value === 'converted-docx-files') {
+        zipNameInput.value = `${zipFile.name.replace(/\.zip$/i, '')}-docx`;
+      }
+
+      const entries = Object.values(zip.files);
+      for (const entry of entries) {
+        if (entry.dir) continue;
+
+        // Skip macOS metadata folders and hidden dotfiles
+        if (entry.name.startsWith('__MACOSX/') || entry.name.split('/').some(part => part.startsWith('.'))) {
+          continue;
+        }
+
+        // Extract just the filename (or keep folder prefix if needed)
+        const baseName = entry.name.split('/').pop();
+        if (!ALLOWED_EXTENSIONS.test(baseName)) continue;
+
+        const text = await entry.async('string');
+        addOrUpdateFile(baseName, text);
+      }
+    }
+
     async function handleFiles(files) {
       for (const file of files) {
-        const text = await file.text();
-        const existingIndex = uploadedFiles.findIndex(f => f.name === file.name);
-        if (existingIndex > -1) {
-          uploadedFiles[existingIndex] = { name: file.name, size: file.size, content: text };
+        if (/\.zip$/i.test(file.name)) {
+          try {
+            await extractZipFile(file);
+          } catch (err) {
+            alert(`Could not read "${file.name}": ${err.message}`);
+          }
         } else {
-          uploadedFiles.push({ name: file.name, size: file.size, content: text });
+          const text = await file.text();
+          addOrUpdateFile(file.name, text);
         }
       }
       fileInput.value = '';
@@ -303,6 +346,7 @@
 
     clearBtn.addEventListener('click', () => {
       uploadedFiles.length = 0;
+      zipNameInput.value = 'converted-docx-files';
       renderFileList();
     });
 
@@ -388,7 +432,6 @@
       return Packer.toBlob(doc);
     }
 
-    // Download individual .docx files directly
     downloadDocxBtn.addEventListener('click', async () => {
       updateButtonStates(true);
       downloadDocxBtn.textContent = 'Generating .DOCX...';
@@ -402,7 +445,6 @@
           const docxBlob = await createDocxBlob(file, author, showLineNumbers);
           triggerDownload(docxBlob, getOutputFilename(file.name));
           
-          // Brief pause so browsers don't block multiple simultaneous downloads
           if (i < uploadedFiles.length - 1) {
             await new Promise(resolve => setTimeout(resolve, 250));
           }
@@ -412,14 +454,13 @@
       }
     });
 
-    // Download bundled .zip archive
     downloadZipBtn.addEventListener('click', async () => {
       updateButtonStates(true);
       downloadZipBtn.textContent = 'Building ZIP...';
 
       try {
         const zip = new JSZip();
-        const zipName = document.getElementById('zipName').value.trim() || 'converted-docx-files';
+        const zipName = zipNameInput.value.trim() || 'converted-docx-files';
         const author = document.getElementById('docAuthor').value.trim();
         const showLineNumbers = document.getElementById('includeLineNumbers').checked;
 
