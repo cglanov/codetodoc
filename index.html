@@ -45,13 +45,17 @@
     }
     .form-group { flex: 1; display: flex; flex-direction: column; gap: 0.4rem; }
     label { font-size: 0.85rem; font-weight: 600; color: var(--muted); }
-    input[type="text"] {
+    input[type="text"], textarea {
       background: var(--bg);
       border: 1px solid var(--border);
       color: var(--text);
       padding: 0.6rem 0.8rem;
       border-radius: 6px;
       font-size: 0.95rem;
+    }
+    input[type="text"]:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
     }
 
     .checkbox-row {
@@ -66,11 +70,11 @@
     .dropzone {
       border: 2px dashed var(--border);
       border-radius: 8px;
-      padding: 2rem;
+      padding: 1.75rem;
       text-align: center;
       cursor: pointer;
       transition: border-color 0.2s, background 0.2s;
-      margin-bottom: 1.5rem;
+      margin-bottom: 1.25rem;
     }
     .dropzone:hover, .dropzone.dragover {
       border-color: var(--accent);
@@ -78,6 +82,36 @@
     }
     .dropzone p { margin: 0; font-weight: 500; }
     .dropzone span { font-size: 0.85rem; color: var(--muted); }
+
+    .paste-section {
+      background: rgba(15, 23, 42, 0.5);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .paste-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.65rem;
+      flex-wrap: wrap;
+    }
+    .paste-header input[type="text"] {
+      flex: 1;
+      min-width: 200px;
+      padding: 0.45rem 0.7rem;
+      font-size: 0.9rem;
+    }
+    textarea#pasteContent {
+      width: 100%;
+      min-height: 120px;
+      resize: vertical;
+      font-family: Consolas, Monaco, 'Courier New', monospace;
+      font-size: 0.85rem;
+      line-height: 1.4;
+    }
 
     .file-list {
       list-style: none;
@@ -149,6 +183,10 @@
       cursor: pointer;
       transition: border-color 0.2s, background 0.2s;
     }
+    button.secondary.small {
+      padding: 0.45rem 0.9rem;
+      font-size: 0.85rem;
+    }
     button.secondary:hover:not(:disabled) {
       border-color: var(--accent);
       background: rgba(56, 189, 248, 0.08);
@@ -159,7 +197,7 @@
 <body>
   <div class="container">
     <h1>Code to Individual DOCX</h1>
-    <p class="subtitle">Upload a .zip archive or individual .html, .css, and .js files to download them as .docx documents or a new ZIP.</p>
+    <p class="subtitle">Upload a .zip archive, drop individual code files, or paste code directly to download as .docx documents or a ZIP.</p>
 
     <div class="form-row">
       <div class="form-group">
@@ -185,6 +223,14 @@
       <input type="file" id="fileInput" multiple accept=".zip,.html,.htm,.css,.js,.ts,.tsx,.jsx,.json,.txt,.md" style="display:none" />
     </div>
 
+    <div class="paste-section">
+      <div class="paste-header">
+        <input type="text" id="pasteFilename" placeholder="Filename for pasted text (e.g., snippet.js)" />
+        <button class="secondary small" id="addPastedBtn" type="button" disabled>Add Pasted Text</button>
+      </div>
+      <textarea id="pasteContent" placeholder="Or paste your code / text here..."></textarea>
+    </div>
+
     <ul class="file-list" id="fileList"></ul>
 
     <div class="actions">
@@ -197,11 +243,15 @@
   <script>
     const uploadedFiles = [];
     const ALLOWED_EXTENSIONS = /\.(html?|css|js|ts|tsx|jsx|json|txt|md)$/i;
+    let snippetCounter = 1;
 
     const dropzone = document.getElementById('dropzone');
     const fileInput = document.getElementById('fileInput');
     const fileList = document.getElementById('fileList');
     const zipNameInput = document.getElementById('zipName');
+    const pasteFilenameInput = document.getElementById('pasteFilename');
+    const pasteContentInput = document.getElementById('pasteContent');
+    const addPastedBtn = document.getElementById('addPastedBtn');
     const downloadDocxBtn = document.getElementById('downloadDocxBtn');
     const downloadZipBtn = document.getElementById('downloadZipBtn');
     const clearBtn = document.getElementById('clearBtn');
@@ -216,8 +266,28 @@
     });
     fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
 
+    // Enable/disable "Add Pasted Text" button based on textarea content
+    pasteContentInput.addEventListener('input', () => {
+      addPastedBtn.disabled = pasteContentInput.value.trim().length === 0;
+    });
+
+    addPastedBtn.addEventListener('click', () => {
+      const content = pasteContentInput.value;
+      if (!content.trim()) return;
+
+      let name = pasteFilenameInput.value.trim();
+      if (!name) {
+        name = `pasted-code-${snippetCounter++}.txt`;
+      }
+
+      addOrUpdateFile(name, content);
+      pasteContentInput.value = '';
+      pasteFilenameInput.value = '';
+      addPastedBtn.disabled = true;
+      renderFileList();
+    });
+
     function addOrUpdateFile(name, content) {
-      // Use UTF-8 byte length so extracted ZIP entries show accurate file sizes
       const size = new Blob([content]).size;
       const existingIndex = uploadedFiles.findIndex(f => f.name === name);
       if (existingIndex > -1) {
@@ -230,7 +300,6 @@
     async function extractZipFile(zipFile) {
       const zip = await JSZip.loadAsync(zipFile);
 
-      // Update default output ZIP name to match uploaded archive if still untouched
       if (zipNameInput.value === 'converted-docx-files') {
         zipNameInput.value = `${zipFile.name.replace(/\.zip$/i, '')}-docx`;
       }
@@ -238,13 +307,10 @@
       const entries = Object.values(zip.files);
       for (const entry of entries) {
         if (entry.dir) continue;
-
-        // Skip macOS metadata folders and hidden dotfiles
         if (entry.name.startsWith('__MACOSX/') || entry.name.split('/').some(part => part.startsWith('.'))) {
           continue;
         }
 
-        // Extract just the filename (or keep folder prefix if needed)
         const baseName = entry.name.split('/').pop();
         if (!ALLOWED_EXTENSIONS.test(baseName)) continue;
 
@@ -346,7 +412,11 @@
 
     clearBtn.addEventListener('click', () => {
       uploadedFiles.length = 0;
+      snippetCounter = 1;
       zipNameInput.value = 'converted-docx-files';
+      pasteContentInput.value = '';
+      pasteFilenameInput.value = '';
+      addPastedBtn.disabled = true;
       renderFileList();
     });
 
