@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Code to Individual DOCX (ZIP)</title>
+  <title>Code to Individual DOCX</title>
   <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <style>
@@ -56,6 +56,7 @@
 
     .checkbox-row {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 0.5rem;
       margin-bottom: 1.5rem;
@@ -97,6 +98,22 @@
       font-size: 0.9rem;
     }
     .file-meta { color: var(--muted); font-size: 0.8rem; margin-left: 0.5rem; }
+    .file-actions { display: flex; align-items: center; gap: 0.75rem; }
+    .single-dl-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--accent);
+      padding: 0.25rem 0.6rem;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.8rem;
+      font-weight: 600;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .single-dl-btn:hover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+    }
     .remove-btn {
       background: none;
       border: none;
@@ -106,7 +123,7 @@
       font-size: 0.85rem;
     }
 
-    .actions { display: flex; gap: 1rem; }
+    .actions { display: flex; gap: 0.75rem; flex-wrap: wrap; }
     button.primary {
       flex: 1;
       background: var(--accent);
@@ -115,7 +132,7 @@
       padding: 0.8rem 1.2rem;
       border-radius: 6px;
       font-weight: 700;
-      font-size: 1rem;
+      font-size: 0.95rem;
       cursor: pointer;
       transition: background 0.2s;
     }
@@ -128,14 +145,21 @@
       padding: 0.8rem 1.2rem;
       border-radius: 6px;
       font-weight: 600;
+      font-size: 0.95rem;
       cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
     }
+    button.secondary:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+    button.secondary:disabled { opacity: 0.4; cursor: not-allowed; }
   </style>
 </head>
 <body>
   <div class="container">
-    <h1>Code to Individual DOCX (ZIP)</h1>
-    <p class="subtitle">Upload .html, .css, and .js files to convert each file into its own .docx document inside a ZIP archive.</p>
+    <h1>Code to Individual DOCX</h1>
+    <p class="subtitle">Upload .html, .css, and .js files to download them individually as .docx documents or bundled in a ZIP archive.</p>
 
     <div class="form-row">
       <div class="form-group">
@@ -165,7 +189,8 @@
 
     <div class="actions">
       <button class="secondary" id="clearBtn" type="button">Clear All</button>
-      <button class="primary" id="generateBtn" type="button" disabled>Download .ZIP</button>
+      <button class="secondary" id="downloadDocxBtn" type="button" disabled>Download .DOCX Files</button>
+      <button class="primary" id="downloadZipBtn" type="button" disabled>Download .ZIP</button>
     </div>
   </div>
 
@@ -174,7 +199,8 @@
     const dropzone = document.getElementById('dropzone');
     const fileInput = document.getElementById('fileInput');
     const fileList = document.getElementById('fileList');
-    const generateBtn = document.getElementById('generateBtn');
+    const downloadDocxBtn = document.getElementById('downloadDocxBtn');
+    const downloadZipBtn = document.getElementById('downloadZipBtn');
     const clearBtn = document.getElementById('clearBtn');
 
     dropzone.addEventListener('click', () => fileInput.click());
@@ -201,6 +227,32 @@
       renderFileList();
     }
 
+    function updateButtonStates(isProcessing = false) {
+      const hasFiles = uploadedFiles.length > 0;
+      downloadZipBtn.disabled = isProcessing || !hasFiles;
+      downloadDocxBtn.disabled = isProcessing || !hasFiles;
+      clearBtn.disabled = isProcessing;
+      downloadDocxBtn.textContent = uploadedFiles.length === 1 ? 'Download .DOCX' : 'Download All .DOCX';
+    }
+
+    function getOutputFilename(originalName) {
+      const keepExt = document.getElementById('preserveExtensionInName').checked;
+      return keepExt
+        ? `${originalName}.docx`
+        : `${originalName.replace(/\.[^/.]+$/, '')}.docx`;
+    }
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
     function renderFileList() {
       fileList.innerHTML = '';
       uploadedFiles.forEach((f, idx) => {
@@ -212,9 +264,31 @@
             <strong>${escapeHtml(f.name)}</strong>
             <span class="file-meta">(${lines} lines &bull; ${(f.size / 1024).toFixed(1)} KB)</span>
           </div>
-          <button class="remove-btn" data-idx="${idx}">Remove</button>
+          <div class="file-actions">
+            <button class="single-dl-btn" data-idx="${idx}" type="button">Download .docx</button>
+            <button class="remove-btn" data-idx="${idx}" type="button">Remove</button>
+          </div>
         `;
         fileList.appendChild(li);
+      });
+
+      document.querySelectorAll('.single-dl-btn').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+          const idx = Number(e.target.dataset.idx);
+          const file = uploadedFiles[idx];
+          const author = document.getElementById('docAuthor').value.trim();
+          const showLineNumbers = document.getElementById('includeLineNumbers').checked;
+
+          e.target.disabled = true;
+          e.target.textContent = 'Building...';
+          try {
+            const docxBlob = await createDocxBlob(file, author, showLineNumbers);
+            triggerDownload(docxBlob, getOutputFilename(file.name));
+          } finally {
+            e.target.disabled = false;
+            e.target.textContent = 'Download .docx';
+          }
+        });
       });
 
       document.querySelectorAll('.remove-btn').forEach(btn => {
@@ -224,7 +298,7 @@
         });
       });
 
-      generateBtn.disabled = uploadedFiles.length === 0;
+      updateButtonStates(false);
     }
 
     clearBtn.addEventListener('click', () => {
@@ -314,36 +388,51 @@
       return Packer.toBlob(doc);
     }
 
-    generateBtn.addEventListener('click', async () => {
-      generateBtn.disabled = true;
-      generateBtn.textContent = 'Building ZIP...';
+    // Download individual .docx files directly
+    downloadDocxBtn.addEventListener('click', async () => {
+      updateButtonStates(true);
+      downloadDocxBtn.textContent = 'Generating .DOCX...';
+
+      try {
+        const author = document.getElementById('docAuthor').value.trim();
+        const showLineNumbers = document.getElementById('includeLineNumbers').checked;
+
+        for (let i = 0; i < uploadedFiles.length; i++) {
+          const file = uploadedFiles[i];
+          const docxBlob = await createDocxBlob(file, author, showLineNumbers);
+          triggerDownload(docxBlob, getOutputFilename(file.name));
+          
+          // Brief pause so browsers don't block multiple simultaneous downloads
+          if (i < uploadedFiles.length - 1) {
+            await new Promise(resolve => setTimeout(resolve, 250));
+          }
+        }
+      } finally {
+        updateButtonStates(false);
+      }
+    });
+
+    // Download bundled .zip archive
+    downloadZipBtn.addEventListener('click', async () => {
+      updateButtonStates(true);
+      downloadZipBtn.textContent = 'Building ZIP...';
 
       try {
         const zip = new JSZip();
         const zipName = document.getElementById('zipName').value.trim() || 'converted-docx-files';
         const author = document.getElementById('docAuthor').value.trim();
         const showLineNumbers = document.getElementById('includeLineNumbers').checked;
-        const keepExt = document.getElementById('preserveExtensionInName').checked;
 
         for (const file of uploadedFiles) {
           const docxBlob = await createDocxBlob(file, author, showLineNumbers);
-          const outputName = keepExt
-            ? `${file.name}.docx`
-            : `${file.name.replace(/\.[^/.]+$/, '')}.docx`;
-
-          zip.file(outputName, docxBlob);
+          zip.file(getOutputFilename(file.name), docxBlob);
         }
 
         const zipBlob = await zip.generateAsync({ type: 'blob' });
-        const url = URL.createObjectURL(zipBlob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${zipName.replace(/\.zip$/i, '')}.zip`;
-        a.click();
-        URL.revokeObjectURL(url);
+        triggerDownload(zipBlob, `${zipName.replace(/\.zip$/i, '')}.zip`);
       } finally {
-        generateBtn.disabled = uploadedFiles.length === 0;
-        generateBtn.textContent = 'Download .ZIP';
+        updateButtonStates(false);
+        downloadZipBtn.textContent = 'Download .ZIP';
       }
     });
   </script>
