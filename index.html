@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Code to Individual DOCX</title>
+  <title>Code to DOCX & TXT Converter</title>
   <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <style>
@@ -15,6 +15,8 @@
       --muted: #94a3b8;
       --accent: #38bdf8;
       --accent-hover: #0284c7;
+      --accent-alt: #34d399;
+      --accent-alt-hover: #059669;
       --danger: #f87171;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
@@ -37,13 +39,14 @@
     }
     h1 { margin-top: 0; font-size: 1.5rem; }
     p.subtitle { color: var(--muted); margin-top: -0.5rem; margin-bottom: 1.5rem; font-size: 0.95rem; }
-    
+
     .form-row {
       display: flex;
       gap: 1rem;
       margin-bottom: 1.25rem;
+      flex-wrap: wrap;
     }
-    .form-group { flex: 1; display: flex; flex-direction: column; gap: 0.4rem; }
+    .form-group { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 0.4rem; }
     label { font-size: 0.85rem; font-weight: 600; color: var(--muted); }
     input[type="text"], textarea {
       background: var(--bg);
@@ -62,9 +65,14 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 0.5rem;
+      gap: 0.5rem 1.25rem;
       margin-bottom: 1.5rem;
       font-size: 0.9rem;
+    }
+    .checkbox-item {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
     }
 
     .dropzone {
@@ -113,6 +121,18 @@
       line-height: 1.4;
     }
 
+    .list-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.6rem;
+    }
+    .list-header-title {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
     .file-list {
       list-style: none;
       padding: 0;
@@ -125,6 +145,8 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
       background: var(--bg);
       padding: 0.6rem 0.9rem;
       border-radius: 6px;
@@ -132,22 +154,30 @@
       font-size: 0.9rem;
     }
     .file-meta { color: var(--muted); font-size: 0.8rem; margin-left: 0.5rem; }
-    .file-actions { display: flex; align-items: center; gap: 0.75rem; }
+    .file-actions { display: flex; align-items: center; gap: 0.5rem; }
     .single-dl-btn {
       background: transparent;
       border: 1px solid var(--border);
       color: var(--accent);
-      padding: 0.25rem 0.6rem;
+      padding: 0.25rem 0.55rem;
       border-radius: 4px;
       cursor: pointer;
       font-size: 0.8rem;
       font-weight: 600;
       transition: border-color 0.2s, background 0.2s;
     }
-    .single-dl-btn:hover {
+    .single-dl-btn.txt-btn {
+      color: var(--accent-alt);
+    }
+    .single-dl-btn:hover:not(:disabled) {
       border-color: var(--accent);
       background: rgba(56, 189, 248, 0.1);
     }
+    .single-dl-btn.txt-btn:hover:not(:disabled) {
+      border-color: var(--accent-alt);
+      background: rgba(52, 211, 153, 0.1);
+    }
+    .single-dl-btn:disabled { opacity: 0.4; cursor: not-allowed; }
     .remove-btn {
       background: none;
       border: none;
@@ -155,71 +185,108 @@
       cursor: pointer;
       font-weight: 600;
       font-size: 0.85rem;
+      margin-left: 0.25rem;
     }
 
-    .actions { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+    .download-section {
+      border-top: 1px solid var(--border);
+      padding-top: 1.25rem;
+    }
+    .download-section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.75rem;
+    }
+    .download-section-label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .actions-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.75rem;
+    }
+    @media (max-width: 560px) {
+      .actions-grid { grid-template-columns: 1fr; }
+    }
+
     button.primary {
-      flex: 1;
       background: var(--accent);
       color: #0f172a;
       border: none;
-      padding: 0.8rem 1.2rem;
+      padding: 0.8rem 1rem;
       border-radius: 6px;
       font-weight: 700;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
       cursor: pointer;
       transition: background 0.2s;
     }
     button.primary:hover:not(:disabled) { background: var(--accent-hover); color: #fff; }
+    button.primary.txt-primary { background: var(--accent-alt); }
+    button.primary.txt-primary:hover:not(:disabled) { background: var(--accent-alt-hover); color: #fff; }
     button.primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
     button.secondary {
       background: transparent;
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 0.8rem 1.2rem;
+      padding: 0.8rem 1rem;
       border-radius: 6px;
       font-weight: 600;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
       cursor: pointer;
       transition: border-color 0.2s, background 0.2s;
     }
     button.secondary.small {
-      padding: 0.45rem 0.9rem;
-      font-size: 0.85rem;
+      padding: 0.4rem 0.85rem;
+      font-size: 0.82rem;
     }
     button.secondary:hover:not(:disabled) {
       border-color: var(--accent);
       background: rgba(56, 189, 248, 0.08);
+    }
+    button.secondary.txt-secondary:hover:not(:disabled) {
+      border-color: var(--accent-alt);
+      background: rgba(52, 211, 153, 0.08);
     }
     button.secondary:disabled { opacity: 0.4; cursor: not-allowed; }
   </style>
 </head>
 <body>
   <div class="container">
-    <h1>Code to Individual DOCX</h1>
-    <p class="subtitle">Upload a .zip archive, drop individual code files, or paste code directly to download as .docx documents or a ZIP.</p>
+    <h1>Code to DOCX &amp; TXT Converter</h1>
+    <p class="subtitle">Upload a .zip archive, drop individual code files, or paste code directly to export as .docx or .txt files—individually or bundled in a ZIP.</p>
 
     <div class="form-row">
       <div class="form-group">
-        <label for="zipName">Output ZIP Archive Name</label>
-        <input type="text" id="zipName" value="converted-docx-files" />
+        <label for="zipName">Output ZIP Base Name (adds -docx / -txt)</label>
+        <input type="text" id="zipName" value="converted-files" />
       </div>
       <div class="form-group">
-        <label for="docAuthor">Author Name (Optional)</label>
+        <label for="docAuthor">Author Name (Optional, for DOCX)</label>
         <input type="text" id="docAuthor" placeholder="e.g., Jane Doe" />
       </div>
     </div>
 
     <div class="checkbox-row">
-      <input type="checkbox" id="includeLineNumbers" checked />
-      <label for="includeLineNumbers" style="color: var(--text); font-weight: 400;">Include line numbers</label>
-      <input type="checkbox" id="preserveExtensionInName" checked style="margin-left: 1rem;" />
-      <label for="preserveExtensionInName" style="color: var(--text); font-weight: 400;">Keep original extension in filename (e.g., index.html.docx)</label>
+      <div class="checkbox-item">
+        <input type="checkbox" id="includeLineNumbers" checked />
+        <label for="includeLineNumbers" style="color: var(--text); font-weight: 400;">Include line numbers</label>
+      </div>
+      <div class="checkbox-item">
+        <input type="checkbox" id="preserveExtensionInName" checked />
+        <label for="preserveExtensionInName" style="color: var(--text); font-weight: 400;">Keep original extension in filename (e.g., index.html.docx / index.html.txt)</label>
+      </div>
     </div>
 
     <div class="dropzone" id="dropzone">
-      <p>Click to select files or drag & drop here</p>
-      <span>Supports .zip archives as well as .html, .css, .js, .ts, .json, and .txt files</span>
+      <p>Click to select files or drag &amp; drop here</p>
+      <span>Supports .zip archives as well as .html, .css, .js, .ts, .json, .md, and .txt files</span>
       <input type="file" id="fileInput" multiple accept=".zip,.html,.htm,.css,.js,.ts,.tsx,.jsx,.json,.txt,.md" style="display:none" />
     </div>
 
@@ -231,12 +298,22 @@
       <textarea id="pasteContent" placeholder="Or paste your code / text here..."></textarea>
     </div>
 
+    <div class="list-header" id="listHeader" style="display: none;">
+      <span class="list-header-title" id="fileCountLabel">0 files ready</span>
+      <button class="secondary small" id="clearBtn" type="button">Clear All</button>
+    </div>
     <ul class="file-list" id="fileList"></ul>
 
-    <div class="actions">
-      <button class="secondary" id="clearBtn" type="button">Clear All</button>
-      <button class="secondary" id="downloadDocxBtn" type="button" disabled>Download .DOCX Files</button>
-      <button class="primary" id="downloadZipBtn" type="button" disabled>Download .ZIP</button>
+    <div class="download-section">
+      <div class="download-section-header">
+        <span class="download-section-label">Download Format Options</span>
+      </div>
+      <div class="actions-grid">
+        <button class="secondary" id="downloadIndividualDocxBtn" type="button" disabled>Individual .DOCX Files</button>
+        <button class="primary" id="downloadZipDocxBtn" type="button" disabled>ZIP of .DOCX Files</button>
+        <button class="secondary txt-secondary" id="downloadIndividualTxtBtn" type="button" disabled>Individual .TXT Files</button>
+        <button class="primary txt-primary" id="downloadZipTxtBtn" type="button" disabled>ZIP of .TXT Files</button>
+      </div>
     </div>
   </div>
 
@@ -247,14 +324,19 @@
 
     const dropzone = document.getElementById('dropzone');
     const fileInput = document.getElementById('fileInput');
+    const listHeader = document.getElementById('listHeader');
+    const fileCountLabel = document.getElementById('fileCountLabel');
     const fileList = document.getElementById('fileList');
     const zipNameInput = document.getElementById('zipName');
     const pasteFilenameInput = document.getElementById('pasteFilename');
     const pasteContentInput = document.getElementById('pasteContent');
     const addPastedBtn = document.getElementById('addPastedBtn');
-    const downloadDocxBtn = document.getElementById('downloadDocxBtn');
-    const downloadZipBtn = document.getElementById('downloadZipBtn');
     const clearBtn = document.getElementById('clearBtn');
+
+    const downloadIndividualDocxBtn = document.getElementById('downloadIndividualDocxBtn');
+    const downloadZipDocxBtn = document.getElementById('downloadZipDocxBtn');
+    const downloadIndividualTxtBtn = document.getElementById('downloadIndividualTxtBtn');
+    const downloadZipTxtBtn = document.getElementById('downloadZipTxtBtn');
 
     dropzone.addEventListener('click', () => fileInput.click());
     dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
@@ -266,7 +348,6 @@
     });
     fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
 
-    // Enable/disable "Add Pasted Text" button based on textarea content
     pasteContentInput.addEventListener('input', () => {
       addPastedBtn.disabled = pasteContentInput.value.trim().length === 0;
     });
@@ -300,8 +381,8 @@
     async function extractZipFile(zipFile) {
       const zip = await JSZip.loadAsync(zipFile);
 
-      if (zipNameInput.value === 'converted-docx-files') {
-        zipNameInput.value = `${zipFile.name.replace(/\.zip$/i, '')}-docx`;
+      if (zipNameInput.value === 'converted-files') {
+        zipNameInput.value = zipFile.name.replace(/\.zip$/i, '');
       }
 
       const entries = Object.values(zip.files);
@@ -338,17 +419,64 @@
 
     function updateButtonStates(isProcessing = false) {
       const hasFiles = uploadedFiles.length > 0;
-      downloadZipBtn.disabled = isProcessing || !hasFiles;
-      downloadDocxBtn.disabled = isProcessing || !hasFiles;
+      const disabled = isProcessing || !hasFiles;
+
+      downloadIndividualDocxBtn.disabled = disabled;
+      downloadZipDocxBtn.disabled = disabled;
+      downloadIndividualTxtBtn.disabled = disabled;
+      downloadZipTxtBtn.disabled = disabled;
       clearBtn.disabled = isProcessing;
-      downloadDocxBtn.textContent = uploadedFiles.length === 1 ? 'Download .DOCX' : 'Download All .DOCX';
+
+      if (!isProcessing) {
+        const isSingle = uploadedFiles.length === 1;
+        downloadIndividualDocxBtn.textContent = isSingle ? 'Individual .DOCX File' : 'Individual .DOCX Files';
+        downloadZipDocxBtn.textContent = 'ZIP of .DOCX Files';
+        downloadIndividualTxtBtn.textContent = isSingle ? 'Individual .TXT File' : 'Individual .TXT Files';
+        downloadZipTxtBtn.textContent = 'ZIP of .TXT Files';
+      }
     }
 
-    function getOutputFilename(originalName) {
+    function getOutputFilename(originalName, format) {
       const keepExt = document.getElementById('preserveExtensionInName').checked;
-      return keepExt
-        ? `${originalName}.docx`
-        : `${originalName.replace(/\.[^/.]+$/, '')}.docx`;
+      const targetExt = `.${format}`;
+
+      if (keepExt) {
+        return originalName.toLowerCase().endsWith(targetExt)
+          ? originalName
+          : `${originalName}${targetExt}`;
+      }
+
+      const baseName = originalName.replace(/\.[^/.]+$/, '');
+      return `${baseName}${targetExt}`;
+    }
+
+    function getUniqueFilename(filename, usedNames) {
+      if (!usedNames.has(filename.toLowerCase())) {
+        usedNames.add(filename.toLowerCase());
+        return filename;
+      }
+
+      const dotIdx = filename.lastIndexOf('.');
+      const stem = dotIdx > -1 ? filename.slice(0, dotIdx) : filename;
+      const ext = dotIdx > -1 ? filename.slice(dotIdx) : '';
+
+      let counter = 2;
+      let candidate = `${stem} (${counter})${ext}`;
+      while (usedNames.has(candidate.toLowerCase())) {
+        counter++;
+        candidate = `${stem} (${counter})${ext}`;
+      }
+      usedNames.add(candidate.toLowerCase());
+      return candidate;
+    }
+
+    function getZipDownloadName(format) {
+      const rawName = zipNameInput.value.trim() || 'converted-files';
+      const cleanBase = rawName.replace(/\.zip$/i, '');
+      const suffix = `-${format}`;
+      return cleanBase.toLowerCase().endsWith(suffix)
+        ? `${cleanBase}.zip`
+        : `${cleanBase}${suffix}.zip`;
     }
 
     function triggerDownload(blob, filename) {
@@ -364,6 +492,9 @@
 
     function renderFileList() {
       fileList.innerHTML = '';
+      listHeader.style.display = uploadedFiles.length > 0 ? 'flex' : 'none';
+      fileCountLabel.textContent = `${uploadedFiles.length} ${uploadedFiles.length === 1 ? 'file' : 'files'} ready`;
+
       uploadedFiles.forEach((f, idx) => {
         const li = document.createElement('li');
         li.className = 'file-item';
@@ -374,7 +505,8 @@
             <span class="file-meta">(${lines} lines &bull; ${(f.size / 1024).toFixed(1)} KB)</span>
           </div>
           <div class="file-actions">
-            <button class="single-dl-btn" data-idx="${idx}" type="button">Download .docx</button>
+            <button class="single-dl-btn" data-idx="${idx}" data-format="docx" type="button">.docx</button>
+            <button class="single-dl-btn txt-btn" data-idx="${idx}" data-format="txt" type="button">.txt</button>
             <button class="remove-btn" data-idx="${idx}" type="button">Remove</button>
           </div>
         `;
@@ -383,26 +515,31 @@
 
       document.querySelectorAll('.single-dl-btn').forEach(btn => {
         btn.addEventListener('click', async (e) => {
-          const idx = Number(e.target.dataset.idx);
+          const target = e.currentTarget;
+          const idx = Number(target.dataset.idx);
+          const format = target.dataset.format;
           const file = uploadedFiles[idx];
           const author = document.getElementById('docAuthor').value.trim();
           const showLineNumbers = document.getElementById('includeLineNumbers').checked;
+          const originalLabel = target.textContent;
 
-          e.target.disabled = true;
-          e.target.textContent = 'Building...';
+          target.disabled = true;
+          target.textContent = '...';
           try {
-            const docxBlob = await createDocxBlob(file, author, showLineNumbers);
-            triggerDownload(docxBlob, getOutputFilename(file.name));
+            const blob = format === 'docx'
+              ? await createDocxBlob(file, author, showLineNumbers)
+              : createTxtBlob(file, showLineNumbers);
+            triggerDownload(blob, getOutputFilename(file.name, format));
           } finally {
-            e.target.disabled = false;
-            e.target.textContent = 'Download .docx';
+            target.disabled = false;
+            target.textContent = originalLabel;
           }
         });
       });
 
       document.querySelectorAll('.remove-btn').forEach(btn => {
         btn.addEventListener('click', (e) => {
-          uploadedFiles.splice(Number(e.target.dataset.idx), 1);
+          uploadedFiles.splice(Number(e.currentTarget.dataset.idx), 1);
           renderFileList();
         });
       });
@@ -413,7 +550,7 @@
     clearBtn.addEventListener('click', () => {
       uploadedFiles.length = 0;
       snippetCounter = 1;
-      zipNameInput.value = 'converted-docx-files';
+      zipNameInput.value = 'converted-files';
       pasteContentInput.value = '';
       pasteFilenameInput.value = '';
       addPastedBtn.disabled = true;
@@ -422,6 +559,22 @@
 
     function escapeHtml(str) {
       return str.replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function createTxtBlob(file, showLineNumbers) {
+      const lines = file.content.replace(/\r\n/g, '\n').split('\n');
+      let textContent;
+
+      if (showLineNumbers) {
+        const padWidth = String(lines.length).length;
+        textContent = lines
+          .map((line, lineIdx) => `${String(lineIdx + 1).padStart(padWidth, ' ')} | ${line}`)
+          .join('\n');
+      } else {
+        textContent = lines.join('\n');
+      }
+
+      return new Blob([textContent], { type: 'text/plain;charset=utf-8' });
     }
 
     function createDocxBlob(file, author, showLineNumbers) {
@@ -502,9 +655,9 @@
       return Packer.toBlob(doc);
     }
 
-    downloadDocxBtn.addEventListener('click', async () => {
+    async function downloadIndividualFiles(format, triggerBtn) {
       updateButtonStates(true);
-      downloadDocxBtn.textContent = 'Generating .DOCX...';
+      triggerBtn.textContent = `Generating .${format.toUpperCase()}...`;
 
       try {
         const author = document.getElementById('docAuthor').value.trim();
@@ -512,9 +665,12 @@
 
         for (let i = 0; i < uploadedFiles.length; i++) {
           const file = uploadedFiles[i];
-          const docxBlob = await createDocxBlob(file, author, showLineNumbers);
-          triggerDownload(docxBlob, getOutputFilename(file.name));
-          
+          const blob = format === 'docx'
+            ? await createDocxBlob(file, author, showLineNumbers)
+            : createTxtBlob(file, showLineNumbers);
+
+          triggerDownload(blob, getOutputFilename(file.name, format));
+
           if (i < uploadedFiles.length - 1) {
             await new Promise(resolve => setTimeout(resolve, 250));
           }
@@ -522,30 +678,38 @@
       } finally {
         updateButtonStates(false);
       }
-    });
+    }
 
-    downloadZipBtn.addEventListener('click', async () => {
+    async function downloadZipArchive(format, triggerBtn) {
       updateButtonStates(true);
-      downloadZipBtn.textContent = 'Building ZIP...';
+      triggerBtn.textContent = `Building .${format.toUpperCase()} ZIP...`;
 
       try {
         const zip = new JSZip();
-        const zipName = zipNameInput.value.trim() || 'converted-docx-files';
         const author = document.getElementById('docAuthor').value.trim();
         const showLineNumbers = document.getElementById('includeLineNumbers').checked;
+        const usedNames = new Set();
 
         for (const file of uploadedFiles) {
-          const docxBlob = await createDocxBlob(file, author, showLineNumbers);
-          zip.file(getOutputFilename(file.name), docxBlob);
+          const blob = format === 'docx'
+            ? await createDocxBlob(file, author, showLineNumbers)
+            : createTxtBlob(file, showLineNumbers);
+
+          const outName = getUniqueFilename(getOutputFilename(file.name, format), usedNames);
+          zip.file(outName, blob);
         }
 
         const zipBlob = await zip.generateAsync({ type: 'blob' });
-        triggerDownload(zipBlob, `${zipName.replace(/\.zip$/i, '')}.zip`);
+        triggerDownload(zipBlob, getZipDownloadName(format));
       } finally {
         updateButtonStates(false);
-        downloadZipBtn.textContent = 'Download .ZIP';
       }
-    });
+    }
+
+    downloadIndividualDocxBtn.addEventListener('click', () => downloadIndividualFiles('docx', downloadIndividualDocxBtn));
+    downloadZipDocxBtn.addEventListener('click', () => downloadZipArchive('docx', downloadZipDocxBtn));
+    downloadIndividualTxtBtn.addEventListener('click', () => downloadIndividualFiles('txt', downloadIndividualTxtBtn));
+    downloadZipTxtBtn.addEventListener('click', () => downloadZipArchive('txt', downloadZipTxtBtn));
   </script>
 </body>
 </html>
